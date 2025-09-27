@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitHub Repositories</title>
+    <script src="https://unpkg.com/htmx.org@1.9.6"></script>
+    <link rel="stylesheet" href="../static/css/style.css"> 
+</head>
+<body>
+    <div class="container">
+        <div class="header-bar">
+            <div class="user-info">
+                <img src="{{ user_data.user_data.avatar_url }}" alt="Avatar" class="avatar-small">
+                <div class="user-details">
+                    <div class="platform-tag github">
+                        🐙 GitHub: {{ user_data.user_data.login }}
+                    </div>
+                    <span>Количество репозиториев: {{ repositories|length }}</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button onclick="refreshRepositories('github')" class="btn-refresh" title="Обновить список репозиториев">
+                    🔄 Обновить
+                </button>
+                <a href="/dashboard" class="btn-secondary">📊 Все платформы</a>
+                <a href="/" class="btn-secondary">🏠 На главную</a>
+                <a href="/auth/logout/github" class="btn-logout">🚪 Выйти</a>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="header">
+                <h1>🐙 GitHub Репозитории</h1>
+                <p>Создавайте CI/CD пайплайны для ваших GitHub репозиториев</p>
+            </div>
+
+            {% if repositories %}
+            <div class="filters">
+                <input type="text" id="searchRepo" placeholder="🔍 Поиск репозитория..." class="search-input">
+                <select id="visibilityFilter" class="platform-select">
+                    <option value="all">Все репозитории</option>
+                    <option value="public">Публичные</option>
+                    <option value="private">Приватные</option>
+                </select>
+                <select id="languageFilter" class="platform-select">
+                    <option value="all">Все языки</option>
+                    {% set languages = [] %}
+                    {% for repo in repositories %}
+                        {% if repo.language and repo.language not in languages %}
+                            {% set _ = languages.append(repo.language) %}
+                        {% endif %}
+                    {% endfor %}
+                    {% for language in languages|sort %}
+                        <option value="{{ language }}">{{ language }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="repo-grid">
+                {% for repo in repositories %}
+                <div class="repo-card" data-language="{{ repo.language or 'none' }}" data-visibility="{{ 'private' if repo.private else 'public' }}">
+                    <div class="repo-header">
+                        <div class="repo-title">
+                            <h3 class="repo-name">{{ repo.name }}</h3>
+                            {% if repo.fork %}
+                            <span class="repo-fork">🍴 Fork</span>
+                            {% endif %}
+                        </div>
+                        <span class="repo-platform github">🐙 GitHub</span>
+                    </div>
+                    
+                    {% if repo.description %}
+                    <p class="repo-description">{{ repo.description }}</p>
+                    {% endif %}
+                    
+                    <div class="repo-meta">
+                        <div class="repo-info">
+                            <span class="repo-visibility">
+                                {{ '🔒' if repo.private else '🌐' }}
+                                {{ 'Приватный' if repo.private else 'Публичный' }}
+                            </span>
+                            {% if repo.language %}
+                            <span class="repo-language">
+                                <span class="language-color language-{{ repo.language|lower }}"></span>
+                                {{ repo.language }}
+                            </span>
+                            {% endif %}
+                            {% if repo.stargazers_count > 0 %}
+                            <span class="repo-stars">⭐ {{ repo.stargazers_count }}</span>
+                            {% endif %}
+                        </div>
+                        <a href="{{ repo.html_url }}" target="_blank" class="repo-link">🔗 GitHub</a>
+                    </div>
+
+                    <div class="repo-stats">
+                        <span class="repo-updated">🕐 Обновлен: {{ repo.updated_at[:10] if repo.updated_at else 'N/A' }}</span>
+                        {% if repo.size %}
+                        <span class="repo-size">📦 {{ (repo.size / 1024)|round(1) }} MB</span>
+                        {% endif %}
+                    </div>
+
+                    <form class="pipeline-form">
+                        <input type="hidden" name="repository" value="{{ repo.full_name }}">
+                        <input type="hidden" name="platform" value="github">
+                        
+                        <div class="pipeline-config">
+                            <select name="target_platform" required class="platform-select">
+                                <option value="">-- Выберите целевой пайплайн --</option>
+                                <option value="github-actions">GitHub Actions</option>
+                                <option value="gitlab-ci">GitLab CI/CD</option>
+                                <option value="jenkins">Jenkins</option>
+                                <option value="azure-devops">Azure DevOps</option>
+                                <option value="circleci">CircleCI</option>
+                                <option value="travis-ci">Travis CI</option>
+                            </select>
+                            
+                            <button type="button" class="btn-create" onclick="openPipelineEditorFromForm(this)">
+                                🚀 Создать пайплайн
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Секция автоматического отслеживания -->
+                    <div class="auto-track-section">
+                        <h4>🤖 Автоматическое отслеживание</h4>
+                        <p>При каждом новом коммите пайплайн будет автоматически обновляться</p>
+                        
+                        {% if repo.is_tracked %}
+                        <div class="tracking-status">
+                            <span class="tracking-badge">✅ Отслеживание включено</span>
+                            <form class="update-pipeline-form" 
+                                  hx-post="/update-pipeline" 
+                                  hx-target="#result" 
+                                  hx-swap="innerHTML"
+                                  style="margin-top: 10px;">
+                                <input type="hidden" name="repository" value="{{ repo.full_name }}">
+                                <input type="hidden" name="platform" value="github">
+                                <input type="hidden" name="target_platform" value="github-actions">
+                                <button type="submit" class="btn-update">
+                                    🔄 Обновить пайплайн сейчас
+                                </button>
+                            </form>
+                        </div>
+                        {% else %}
+                        <form class="auto-track-form" 
+                              hx-post="/track-repository" 
+                              hx-target="#result" 
+                              hx-swap="innerHTML">
+                            <input type="hidden" name="repository" value="{{ repo.full_name }}">
+                            <input type="hidden" name="platform" value="github">
+                            <select name="target_platform" required class="platform-select">
+                                <option value="">-- Выберите пайплайн --</option>
+                                <option value="github-actions">GitHub Actions</option>
+                            </select>
+                            <button type="submit" class="btn-auto-track">
+                                ✅ Включить авто-отслеживание
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <h3>📭 Нет репозиториев</h3>
+                <p>Не удалось загрузить репозитории GitHub</p>
+                <button onclick="refreshRepositories('github')" class="btn-primary">
+                    🔄 Попробовать снова
+                </button>
+            </div>
+            {% endif %}
+
+            <div id="result" class="result-container"></div>
+        </div>
+    </div>
+
+    <!-- Модальное окно редактора пайплайна -->
+    <div id="pipelineEditorModal" class="pipeline-editor-modal">
+        <div class="pipeline-editor-content">
+            <div class="pipeline-editor-header">
+                <h2>🚀 Редактор пайплайна</h2>
+                <button class="btn-close-editor" onclick="closePipelineEditor()">✕ Закрыть</button>
+            </div>
+            
+            <div class="pipeline-editor-body">
+                <div class="pipeline-editor-sidebar">
+                    <h4>🎯 Шаблоны пайплайнов</h4>
+                    <div class="pipeline-templates">
+                        <div class="pipeline-template-item active" data-template="basic" onclick="selectTemplate(this, 'basic')">
+                            📋 Базовый пайплайн
+                        </div>
+                        <div class="pipeline-template-item" data-template="advanced" onclick="selectTemplate(this, 'advanced')">
+                            ⚡ Продвинутый пайплайн
+                        </div>
+                        <div class="pipeline-template-item" data-template="docker" onclick="selectTemplate(this, 'docker')">
+                            🐳 Docker пайплайн
+                        </div>
+                        <div class="pipeline-template-item" data-template="matrix" onclick="selectTemplate(this, 'matrix')">
+                            🔄 Матрица тестирования
+                        </div>
+                    </div>
+                    
+                    <div class="config-option">
+                        <label>🔧 Язык программирования:</label>
+                        <select id="pipelineLanguage">
+                            <option value="python">Python</option>
+                            <option value="javascript">JavaScript</option>
+                            <option value="java">Java</option>
+                            <option value="go">Go</option>
+                            <option value="rust">Rust</option>
+                            <option value="php">PHP</option>
+                        </select>
+                    </div>
+                    
+                    <div class="config-option">
+                        <label>📦 Менеджер пакетов:</label>
+                        <select id="packageManager">
+                            <option value="pip">pip (Python)</option>
+                            <option value="npm">npm (JavaScript)</option>
+                            <option value="maven">Maven (Java)</option>
+                            <option value="gradle">Gradle (Java)</option>
+                            <option value="go-mod">Go Modules</option>
+                            <option value="cargo">Cargo (Rust)</option>
+                        </select>
+                    </div>
+                    
+                    <div class="config-option">
+                        <label>🧪 Тестирование:</label>
+                        <select id="testingFramework">
+                            <option value="pytest">pytest (Python)</option>
+                            <option value="jest">Jest (JavaScript)</option>
+                            <option value="junit">JUnit (Java)</option>
+                            <option value="mocha">Mocha (JavaScript)</option>
+                            <option value="phpunit">PHPUnit (PHP)</option>
+                        </select>
+                    </div>
+                    
+                    <button class="theme-toggle" onclick="toggleEditorTheme()">🌙 Тёмная тема</button>
+                </div>
+                
+                <div class="pipeline-editor-main">
+                    <div class="pipeline-editor-toolbar">
+                        <div class="ai-generation-status">
+                            <span id="aiStatus">🤖 AI готов к генерации</span>
+                            <div id="aiTyping" class="ai-typing-indicator" style="display: none;">
+                                <span>AI генерирует...</span>
+                                <div class="typing-dot"></div>
+                                <div class="typing-dot"></div>
+                                <div class="typing-dot"></div>
+                            </div>
+                        </div>
+                        <button class="btn-ai-regenerate" onclick="regeneratePipeline()">
+                            🔄 Перегенерировать
+                        </button>
+                    </div>
+                    
+                    <div class="pipeline-editor-code">
+                        <textarea id="pipelineCode" class="pipeline-editor-textarea" 
+                                  placeholder="Здесь появится сгенерированный пайплайн..."></textarea>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="pipeline-editor-footer">
+                <div>
+                    <span id="charCount">0 символов</span>
+                </div>
+                <div>
+                    <button class="btn-close-editor" onclick="closePipelineEditor()">Отмена</button>
+                    <button class="btn-apply-pipeline" onclick="applyPipeline()">🚀 Применить пайплайн</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Глобальные переменные для редактора
+        let currentRepository = null;
+        let currentPlatform = null;
+        let currentTargetPlatform = null;
+        let isGenerating = false;
+        let generationStream = null;
+
+        // Функция открытия редактора из формы
+        function openPipelineEditorFromForm(button) {
+            const form = button.closest('.pipeline-form');
+            const formData = new FormData(form);
+            const repository = formData.get('repository');
+            const platform = formData.get('platform');
+            const targetPlatform = formData.get('target_platform');
+            
+            if (!targetPlatform) {
+                alert('Пожалуйста, выберите целевой пайплайн');
+                return;
+            }
+            
+            openPipelineEditor(repository, platform, targetPlatform);
+        }
+
+        // Функция открытия редактора пайплайна
+        function openPipelineEditor(repository, platform, targetPlatform) {
+            currentRepository = repository;
+            currentPlatform = platform;
+            currentTargetPlatform = targetPlatform;
+            
+            // Показываем модальное окно
+            const modal = document.getElementById('pipelineEditorModal');
+            modal.style.display = 'block';
+            
+            // Обновляем заголовок
+            document.querySelector('.pipeline-editor-header h2').textContent = 
+                `🚀 Редактор пайплайна для ${repository}`;
+            
+            // Очищаем предыдущий контент
+            document.getElementById('pipelineCode').value = '';
+            updateCharCount();
+            
+            // Начинаем генерацию
+            startAIGeneration();
+        }
+
+        // Функция закрытия редактора
+        function closePipelineEditor() {
+            const modal = document.getElementById('pipelineEditorModal');
+            modal.style.display = 'none';
+            
+            // Останавливаем генерацию если активна
+            if (generationStream) {
+                generationStream.cancel();
+            }
+            
+            isGenerating = false;
+            updateAIStatus('🤖 AI готов к генерации', false);
+        }
+
+        // Запуск AI-генерации
+        async function startAIGeneration() {
+            if (isGenerating) return;
+            
+            isGenerating = true;
+            updateAIStatus('🤖 AI генерирует пайплайн...', true);
+            
+            const textarea = document.getElementById('pipelineCode');
+            const language = document.getElementById('pipelineLanguage').value;
+            const packageManager = document.getElementById('packageManager').value;
+            const testingFramework = document.getElementById('testingFramework').value;
+            const template = document.querySelector('.pipeline-template-item.active').dataset.template;
+            
+            try {
+                // Симуляция потоковой генерации
+                await simulateStreamingGeneration(textarea, {
+                    repository: currentRepository,
+                    platform: currentPlatform,
+                    targetPlatform: currentTargetPlatform,
+                    language: language,
+                    packageManager: packageManager,
+                    testingFramework: testingFramework,
+                    template: template
+                });
+                
+            } catch (error) {
+                console.error('Ошибка генерации:', error);
+                textarea.value = `# Ошибка генерации пайплайна\n# ${error.message}\n\n# Базовый шаблон:\nname: CI Pipeline\non: [push]\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v3\n      - name: Build project\n        run: echo "Building ${currentRepository}"`;
+            } finally {
+                isGenerating = false;
+                updateAIStatus('✅ Генерация завершена', false);
+                updateCharCount();
+            }
+        }
+
+        // Имитация потоковой генерации
+        async function simulateStreamingGeneration(textarea, config) {
+            const prompt = generatePrompt(config);
+            
+            // Очищаем текстовое поле
+            textarea.value = '';
+            
+            try {
+                // Отправляем запрос к API для потоковой генерации
+                const response = await fetch('/api/generate-pipeline-stream', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        prompt: prompt,
+                        repository: config.repository,
+                        platform: config.platform,
+                        targetPlatform: config.targetPlatform,
+                        config: config
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                
+                while (true) {
+                    const { done, value } = await reader.read();
+                    
+                    if (done) break;
+                    
+                    const chunk = decoder.decode(value, { stream: true });
+                    const lines = chunk.split('\n');
+                    
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            try {
+                                const data = JSON.parse(line.slice(6));
+                                if (data.content) {
+                                    textarea.value += data.content;
+                                    // Автопрокрутка к концу
+                                    textarea.scrollTop = textarea.scrollHeight;
+                                    updateCharCount();
+                                }
+                            } catch (e) {
+                                // Игнорируем ошибки парсинга
+                            }
+                        }
+                    }
+                }
+                
+            } catch (error) {
+                console.error('Stream error:', error);
+                // Fallback: генерируем статичный контент
+                await generateFallbackContent(textarea, config);
+            }
+        }
+
+        // Генерация промпта для AI
+        function generatePrompt(config) {
+            return `Сгенерируй ${config.targetPlatform} пайплайн для репозитория ${config.repository} со следующими параметрами:
+- Язык программирования: ${config.language}
+- Менеджер пакетов: ${config.packageManager}
+- Фреймворк тестирования: ${config.testingFramework}
+- Тип шаблона: ${config.template}
+
+Требования:
+1. Современные лучшие практики CI/CD
+2. Кэширование зависимостей
+3. Многостадийность (тестирование, сборка, деплой)
+4. Обработка ошибок
+5. Оптимизация производительности
+
+Сгенерируй только код конфигурационного файла:`;
+        }
+
+        // Fallback генерация контента
+        async function generateFallbackContent(textarea, config) {
+            const steps = [
+                `# Генерация пайплайна для ${config.repository}`,
+                `# Платформа: ${config.targetPlatform}`,
+                `# Язык: ${config.language}\n\n`,
+                'name: CI Pipeline\n',
+                'on: [push, pull_request]\n\n',
+                'jobs:\n',
+                '  test:\n',
+                '    runs-on: ubuntu-latest\n\n',
+                '    steps:\n',
+                '    - name: Checkout code\n',
+                '      uses: actions/checkout@v3\n\n',
+                '    - name: Setup ${config.language}\n'
+            ];
+            
+            for (let i = 0; i < steps.length; i++) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+                textarea.value += steps[i];
+                textarea.scrollTop = textarea.scrollHeight;
+                updateCharCount();
+            }
+            
+            // Добавляем остальной контент сразу
+            textarea.value += `      uses: actions/setup-${config.language}@v2\n      with:\n        ${config.language}-version: 'latest'\n\n    - name: Install dependencies\n      run: ${getInstallCommand(config.packageManager)}\n\n    - name: Run tests\n      run: ${getTestCommand(config.testingFramework)}\n\n    - name: Build project\n      run: echo "Build completed"`;
+        }
+
+        // Вспомогательные функции
+        function getInstallCommand(packageManager) {
+            const commands = {
+                'pip': 'pip install -r requirements.txt',
+                'npm': 'npm install',
+                'maven': 'mvn install -DskipTests',
+                'gradle': './gradlew build -x test',
+                'go-mod': 'go mod download',
+                'cargo': 'cargo build --release'
+            };
+            return commands[packageManager] || 'echo "Install command not defined"';
+        }
+
+        function getTestCommand(testingFramework) {
+            const commands = {
+                'pytest': 'pytest',
+                'jest': 'npm test',
+                'junit': 'mvn test',
+                'mocha': 'npx mocha',
+                'phpunit': './vendor/bin/phpunit'
+            };
+            return commands[testingFramework] || 'echo "Test command not defined"';
+        }
+
+        // Обновление статуса AI
+        function updateAIStatus(message, showTyping) {
+            document.getElementById('aiStatus').textContent = message;
+            document.getElementById('aiTyping').style.display = showTyping ? 'flex' : 'none';
+        }
+
+        // Обновление счетчика символов
+        function updateCharCount() {
+            const textarea = document.getElementById('pipelineCode');
+            const count = textarea.value.length;
+            document.getElementById('charCount').textContent = `${count} символов`;
+        }
+
+        // Перегенерация пайплайна
+        function regeneratePipeline() {
+            if (isGenerating) return;
+            
+            const textarea = document.getElementById('pipelineCode');
+            textarea.value = '';
+            startAIGeneration();
+        }
+
+        // Выбор шаблона
+        function selectTemplate(element, template) {
+            document.querySelectorAll('.pipeline-template-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            element.classList.add('active');
+            
+            if (!isGenerating) {
+                regeneratePipeline();
+            }
+        }
+
+        // Переключение темы
+        function toggleEditorTheme() {
+            const editor = document.querySelector('.pipeline-editor-content');
+            const isDark = editor.classList.contains('pipeline-editor-dark');
+            
+            if (isDark) {
+                editor.classList.remove('pipeline-editor-dark');
+                document.querySelector('.theme-toggle').textContent = '🌙 Тёмная тема';
+            } else {
+                editor.classList.add('pipeline-editor-dark');
+                document.querySelector('.theme-toggle').textContent = '☀️ Светлая тема';
+            }
+        }
+
+        // Применение пайплайна
+        function applyPipeline() {
+            const pipelineCode = document.getElementById('pipelineCode').value;
+            
+            if (!pipelineCode.trim()) {
+                alert('Пайплайн не может быть пустым!');
+                return;
+            }
+            
+            // Показываем подтверждение
+            if (confirm('Применить этот пайплайн к репозиторию?')) {
+                submitCustomPipeline(pipelineCode);
+            }
+        }
+
+        // Отправка кастомного пайплайна
+        async function submitCustomPipeline(pipelineCode) {
+            try {
+                const response = await fetch('/create-pipeline-custom', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        repository: currentRepository,
+                        platform: currentPlatform,
+                        target_platform: currentTargetPlatform,
+                        pipeline_content: pipelineCode,
+                        custom: true
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.status === 'success') {
+                    alert('✅ Пайплайн успешно применен!');
+                    closePipelineEditor();
+                    
+                    // Показываем результат в основном интерфейсе
+                    document.getElementById('result').innerHTML = `
+                        <div class="success">
+                            <h4>✅ ${result.message}</h4>
+                            <pre><code>${pipelineCode}</code></pre>
+                        </div>
+                    `;
+                } else {
+                    throw new Error(result.message);
+                }
+                
+            } catch (error) {
+                alert(`❌ Ошибка: ${error.message}`);
+            }
+        }
+
+        // Обработчики событий для текстового поля
+        document.getElementById('pipelineCode').addEventListener('input', updateCharCount);
+
+        // Закрытие модального окна по клику вне его
+        window.addEventListener('click', function(event) {
+            const modal = document.getElementById('pipelineEditorModal');
+            if (event.target === modal) {
+                closePipelineEditor();
+            }
+        });
+
+        // Остальной существующий JavaScript код...
+        // Поиск репозиториев
+        document.getElementById('searchRepo').addEventListener('input', function(e) {
+            const searchTerm = e.target.value.toLowerCase();
+            const repoCards = document.querySelectorAll('.repo-card');
+            
+            repoCards.forEach(card => {
+                const repoName = card.querySelector('.repo-name').textContent.toLowerCase();
+                const repoDescription = card.querySelector('.repo-description')?.textContent.toLowerCase() || '';
+                
+                const matchesSearch = repoName.includes(searchTerm) || repoDescription.includes(searchTerm);
+                card.style.display = matchesSearch ? 'block' : 'none';
+            });
+        });
+
+        // Фильтрация по видимости
+        document.getElementById('visibilityFilter').addEventListener('change', function(e) {
+            applyFilters();
+        });
+
+        // Фильтрация по языку
+        document.getElementById('languageFilter').addEventListener('change', function(e) {
+            applyFilters();
+        });
+
+        function applyFilters() {
+            const visibility = document.getElementById('visibilityFilter').value;
+            const language = document.getElementById('languageFilter').value;
+            const repoCards = document.querySelectorAll('.repo-card');
+            
+            repoCards.forEach(card => {
+                const repoVisibility = card.getAttribute('data-visibility');
+                const repoLanguage = card.getAttribute('data-language');
+                
+                const visibilityMatch = visibility === 'all' || visibility === repoVisibility;
+                const languageMatch = language === 'all' || language === repoLanguage;
+                
+                card.style.display = visibilityMatch && languageMatch ? 'block' : 'none';
+            });
+        }
+
+        // Обработчик форм
+        document.addEventListener('submit', function(e) {
+            if (e.target.classList.contains('auto-track-form')) {
+                e.preventDefault();
+                
+                const resultDiv = document.getElementById('result');
+                resultDiv.innerHTML = '<div class="loading">⏳ Обработка запроса...</div>';
+                
+                const button = e.target.querySelector('button[type="submit"]');
+                const originalText = button.innerHTML;
+                button.innerHTML = '⏳ Обработка...';
+                button.disabled = true;
+                
+                // Восстанавливаем кнопку через 3 секунды
+                setTimeout(() => {
+                    button.innerHTML = originalText;
+                    button.disabled = false;
+                }, 3000);
+                
+                htmx.trigger(e.target, 'submit');
+            }
+        });
+
+        // Автоматическое применение фильтров при загрузке
+        document.addEventListener('DOMContentLoaded', function() {
+            applyFilters();
+        });
+
+        // Функция обновления репозиториев
+        function refreshRepositories(platform) {
+            const button = event.target;
+            const originalText = button.innerHTML;
+            
+            button.innerHTML = '⏳ Обновление...';
+            button.disabled = true;
+            
+            fetch('/refresh-repositories', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `platform=${platform}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    // Показываем уведомление и перезагружаем страницу
+                    alert(data.message);
+                    window.location.reload();
+                } else {
+                    alert('Ошибка: ' + data.message);
+                    button.innerHTML = originalText;
+                    button.disabled = false;
+                }
+            })
+            .catch(error => {
+                alert('Ошибка сети: ' + error);
+                button.innerHTML = originalText;
+                button.disabled = false;
+            });
+        }
+
+        // Обработчик ответов от track-repository
+        document.body.addEventListener('htmx:afterOnLoad', function(evt) {
+            const response = JSON.parse(evt.detail.xhr.responseText);
+            
+            if (evt.detail.xhr.responseURL.includes('track-repository')) {
+                if (response.status === 'success' && response.tracked) {
+                    const resultDiv = document.getElementById('result');
+                    resultDiv.innerHTML = `
+                        <div class="success">
+                            <h4>✅ ${response.message}</h4>
+                            <p>Страница будет обновлена через 2 секунды...</p>
+                        </div>
+                    `;
+                    
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 2000);
+                }
+                else if (response.status === 'info' && response.tracked) {
+                    const resultDiv = document.getElementById('result');
+                    resultDiv.innerHTML = `
+                        <div class="info">
+                            <h4>ℹ️ ${response.message}</h4>
+                        </div>
+                    `;
+                }
+            }
+            
+            // Обработчик для ручного обновления пайплайна
+            if (evt.detail.xhr.responseURL.includes('update-pipeline')) {
+                if (response.status === 'success' && response.updated) {
+                    const resultDiv = document.getElementById('result');
+                    resultDiv.innerHTML = `
+                        <div class="success">
+                            <h4>✅ ${response.message}</h4>
+                        </div>
+                    `;
+                }
+            }
+        });
+    </script>
+</body>
+</html>

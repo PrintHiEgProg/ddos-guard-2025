@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Pipeline Creator</title>
+    <script src="https://unpkg.com/htmx.org@1.9.6"></script>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="/static/js/main.js"></script>
+</head>
+<body>
+    <div class="container">
+        <div class="header-bar">
+            <div class="platforms-status">
+                {% if users.github %}
+                <span class="platform-tag github">
+                    🐙 GitHub: {{ users.github.user_data.login }}
+                </span>
+                {% endif %}
+                {% if users.gitlab %}
+                <span class="platform-tag gitlab">
+                    🦊 GitLab: {{ users.gitlab.user_data.username }}
+                </span>
+                {% endif %}
+            </div>
+            <div class="header-actions">
+                <a href="/" class="btn-secondary">🏠 На главную</a>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="header">
+                <h1>🎯 Кросс-платформенные пайплайны</h1>
+                <p>Создавайте CI/CD пайплайны между GitHub и GitLab</p>
+            </div>
+
+            {% if not users.github and not users.gitlab %}
+            <div class="empty-state">
+                <h3>🔐 Требуется авторизация</h3>
+                <p>Для создания пайплайнов необходимо подключить хотя бы одну платформу</p>
+                <a href="/" class="btn-primary">Подключить платформы</a>
+            </div>
+            {% else %}
+            <div class="pipeline-creator">
+                <form id="crossPlatformForm" 
+                      hx-post="/create-pipeline" 
+                      hx-target="#result" 
+                      hx-swap="innerHTML">
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>📦 Исходный репозиторий</label>
+                            <select name="repository" required id="repositorySelect">
+                                <option value="">-- Выберите репозиторий --</option>
+                                <!-- Динамически заполнится через JavaScript -->
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>🔄 Из платформы</label>
+                            <select name="platform" required id="platformSelect">
+                                <option value="">-- Выберите платформу --</option>
+                                {% if users.github %}
+                                <option value="github">GitHub</option>
+                                {% endif %}
+                                {% if users.gitlab %}
+                                <option value="gitlab">GitLab</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>🎯 В платформу</label>
+                            <select name="target_platform" required>
+                                <option value="">-- Выберите целевой пайплайн --</option>
+                                <option value="github-actions">GitHub Actions</option>
+                                <option value="gitlab-ci">GitLab CI/CD</option>
+                                <option value="jenkins">Jenkins</option>
+                                <option value="azure-devops">Azure DevOps</option>
+                                <option value="circleci">CircleCI</option>
+                                <option value="travis-ci">Travis CI</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <button type="submit" class="btn-primary btn-large">
+                        🚀 Создать пайплайн
+                    </button>
+                </form>
+            </div>
+
+            <div id="result" class="result-container"></div>
+            {% endif %}
+        </div>
+
+        {% if users.github or users.gitlab %}
+        <div class="platforms-quick-access">
+            <h3>📂 Быстрый доступ к репозиториям</h3>
+            <div class="quick-access-grid">
+                {% if users.github %}
+                <a href="/dashboard?platform=github" class="quick-access-card github">
+                    <span class="platform-icon">🐙</span>
+                    <div class="quick-access-info">
+                        <h4>GitHub Repositories</h4>
+                        <p>Просмотр всех репозиториев GitHub</p>
+                    </div>
+                    <span class="repo-count">{{ users.github.repositories|length }} repos</span>
+                </a>
+                {% endif %}
+                
+                {% if users.gitlab %}
+                <a href="/dashboard?platform=gitlab" class="quick-access-card gitlab">
+                    <span class="platform-icon">🦊</span>
+                    <div class="quick-access-info">
+                        <h4>GitLab Projects</h4>
+                        <p>Просмотр всех проектов GitLab</p>
+                    </div>
+                    <span class="repo-count">{{ users.gitlab.repositories|length }} projects</span>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</body>
+</html>

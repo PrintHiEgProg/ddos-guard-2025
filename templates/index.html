@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pipeline Creator</title>
+    <script src="https://unpkg.com/htmx.org@1.9.6"></script>
+    <link rel="stylesheet" href="../static/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="header">
+                <h1>🎙️ Acapella</h1>
+                <p>Создавайте CI/CD пайплайны автоматически с платформами GitHub и GitLab</p>
+            </div>
+            
+            <div class="platforms-grid">
+                <!-- GitHub Card -->
+                <div class="platform-card {% if users.github %}connected{% endif %}">
+                    <div class="platform-header">
+                        <div class="platform-icon">🐙</div>
+                        <h3>GitHub</h3>
+                        <span class="status-badge {% if users.github %}connected{% else %}disconnected{% endif %}">
+                            {{ '✅ Подключен' if users.github else '❌ Не подключен' }}
+                        </span>
+                    </div>
+                    
+                    <p>Подключите ваш GitHub аккаунт для доступа к репозиториям</p>
+                    
+                    <div class="platform-actions">
+                        {% if users.github %}
+                        <a href="/dashboard?platform=github" class="btn-primary">📊 Репозитории</a>
+                        <a href="/auth/logout/github" class="btn-secondary">🚪 Отключить</a>
+                        {% else %}
+                        <a href="/auth/github/login" class="btn-github">🔗 Подключить GitHub</a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- GitLab Card -->
+                <div class="platform-card {% if users.gitlab %}connected{% endif %}">
+                    <div class="platform-header">
+                        <div class="platform-icon">🦊</div>
+                        <h3>GitLab</h3>
+                        <span class="status-badge {% if users.gitlab %}connected{% else %}disconnected{% endif %}">
+                            {{ '✅ Подключен' if users.gitlab else '❌ Не подключен' }}
+                        </span>
+                    </div>
+                    
+                    <p>Подключите ваш GitLab аккаунт для доступа к проектам</p>
+                    
+                    <div class="platform-actions">
+                        {% if users.gitlab %}
+                        <a href="/dashboard?platform=gitlab" class="btn-primary">📊 Проекты</a>
+                        <a href="/auth/logout/gitlab" class="btn-secondary">🚪 Отключить</a>
+                        {% else %}
+                        <a href="/auth/gitlab/login" class="btn-gitlab">🔗 Подключить GitLab</a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {% if users.github or users.gitlab %}
+            <div class="cross-platform-section">
+                <h3>🔄 Кросс-платформенные пайплайны</h3>
+                <p>Создавайте пайплайны между GitHub и GitLab</p>
+                <a href="/dashboard" class="btn-cross-platform">🎯 Общая панель управления</a>
+            </div>
+            {% endif %}
+
+            {% if not users.github and not users.gitlab %}
+            <div class="welcome-info">
+                <h3>👋 Добро пожаловать!</h3>
+                <p>Для начала работы подключите хотя бы одну платформу:</p>
+                <ul>
+                    <li>🐙 <strong>GitHub</strong> - для работы с репозиториями GitHub</li>
+                    <li>🦊 <strong>GitLab</strong> - для работы с проектами GitLab</li>
+                </ul>
+                <p>После подключения вы сможете создавать CI/CD пайплайны для своих репозиториев!</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>

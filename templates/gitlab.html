@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitLab Projects</title>
+    <script src="https://unpkg.com/htmx.org@1.9.6"></script>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header-bar">
+            <div class="user-info">
+                <div class="platform-tag gitlab">
+                    🦊 GitLab: {{ user_data.user_data.username }}
+                </div>
+                <div class="user-details">
+                    <span>Количество проектов: {{ repositories|length }}</span>
+                    <span class="instance-url">Instance: {{ user_data.user_data.web_url.split('/users')[0] if user_data.user_data.web_url else 'GitLab.com' }}</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button onclick="refreshRepositories('gitlab')" class="btn-refresh" title="Обновить список проектов">
+                    🔄 Обновить
+                </button>
+                <a href="/dashboard" class="btn-secondary">📊 Все платформы</a>
+                <a href="/" class="btn-secondary">🏠 На главную</a>
+                <a href="/auth/logout/gitlab" class="btn-logout">🚪 Выйти</a>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="header">
+                <h1>🦊 GitLab Проекты</h1>
+                <p>Создавайте CI/CD пайплайны для ваших GitLab проектов</p>
+            </div>
+
+            {% if repositories %}
+            <div class="filters">
+                <input type="text" id="searchRepo" placeholder="🔍 Поиск проекта..." class="search-input">
+                <select id="visibilityFilter" class="platform-select">
+                    <option value="all">Все проекты</option>
+                    <option value="public">Публичные</option>
+                    <option value="private">Приватные</option>
+                    <option value="internal">Внутренние</option>
+                </select>
+            </div>
+
+            <div class="repo-grid">
+                {% for project in repositories %}
+                <div class="repo-card" data-visibility="{{ project.visibility }}">
+                    <div class="repo-header">
+                        <div class="repo-title">
+                            <h3 class="repo-name">{{ project.name }}</h3>
+                            <span class="repo-namespace">{{ project.namespace.path if project.namespace else project.path_with_namespace.split('/')[0] if project.path_with_namespace else 'N/A' }}</span>
+                        </div>
+                        <span class="repo-platform gitlab">🦊 GitLab</span>
+                    </div>
+                    
+                    {% if project.description %}
+                    <p class="repo-description">{{ project.description }}</p>
+                    {% else %}
+                    <p class="repo-description no-description">Описание отсутствует</p>
+                    {% endif %}
+                    
+                    <div class="repo-meta">
+                        <div class="repo-info">
+                            <span class="repo-visibility">
+                                {% if project.visibility == 'private' %}
+                                🔒 Приватный
+                                {% elif project.visibility == 'internal' %}
+                                🏢 Внутренний
+                                {% else %}
+                                🌐 Публичный
+                                {% endif %}
+                            </span>
+                            
+                            {% if project.last_activity_at %}
+                            <span class="repo-activity">🕐 {{ project.last_activity_at[:10] }}</span>
+                            {% endif %}
+                            
+                            {% if project.star_count > 0 %}
+                            <span class="repo-stars">⭐ {{ project.star_count }}</span>
+                            {% endif %}
+                        </div>
+                        
+                        <div class="repo-links">
+                            <a href="{{ project.web_url }}" target="_blank" class="repo-link">🔗 GitLab</a>
+                            {% if project.http_url_to_repo %}
+                            <a href="{{ project.http_url_to_repo }}" class="repo-clone" title="Clone URL">📥</a>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <form class="pipeline-form" 
+                          hx-post="/create-pipeline" 
+                          hx-target="#result" 
+                          hx-swap="innerHTML">
+                        <input type="hidden" name="repository" value="{{ project.path_with_namespace }}">
+                        <input type="hidden" name="platform" value="gitlab">
+                        
+                        <div class="pipeline-config">
+                            <select name="target_platform" required class="platform-select">
+                                <option value="">-- Выберите целевой пайплайн --</option>
+                                <option value="github-actions">GitHub Actions</option>
+                                <option value="gitlab-ci">GitLab CI/CD</option>
+                                <option value="jenkins">Jenkins</option>
+                                <option value="azure-devops">Azure DevOps</option>
+                                <option value="circleci">CircleCI</option>
+                                <option value="travis-ci">Travis CI</option>
+                            </select>
+                            
+                            <button type="submit" class="btn-create">
+                                🚀 Создать пайплайн
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Секция автоматического отслеживания -->
+                    <!-- Секция автоматического отслеживания -->
+<div class="auto-track-section">
+    <h4>🤖 Автоматическое отслеживание</h4>
+    <p>При каждом новом коммите пайплайн будет автоматически обновляться</p>
+    
+    {% if project.is_tracked %}
+    <div class="tracking-status">
+        <span class="tracking-badge">✅ Отслеживание включено</span>
+        <form class="update-pipeline-form" 
+              hx-post="/update-pipeline" 
+              hx-target="#result" 
+              hx-swap="innerHTML"
+              style="margin-top: 10px;">
+            <input type="hidden" name="repository" value="{{ project.path_with_namespace }}">
+            <input type="hidden" name="platform" value="gitlab">
+            <input type="hidden" name="target_platform" value="gitlab-ci">
+            <button type="submit" class="btn-update">
+                🔄 Обновить пайплайн сейчас
+            </button>
+        </form>
+    </div>
+    {% else %}
+    <form class="auto-track-form" 
+          hx-post="/track-repository" 
+          hx-target="#result" 
+          hx-swap="innerHTML">
+        <input type="hidden" name="repository" value="{{ project.path_with_namespace }}">
+        <input type="hidden" name="platform" value="gitlab">
+        <select name="target_platform" required class="platform-select">
+            <option value="">-- Выберите пайплайн --</option>
+            <option value="gitlab-ci">GitLab CI/CD</option>
+        </select>
+        <button type="submit" class="btn-auto-track">
+            ✅ Включить авто-отслеживание
+        </button>
+    </form>
+    {% endif %}
+</div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <h3>📭 Нет проектов</h3>
+                <p>Не удалось загрузить проекты GitLab</p>
+                <button onclick="refreshRepositories('gitlab')" class="btn-primary">
+                    🔄 Попробовать снова
+                </button>
+            </div>
+            {% endif %}
+
+            <div id="result" class="result-container"></div>
+        </div>
+    </div>
+
+    <script>
+        // Поиск проектов
+        document.getElementById('searchRepo').addEventListener('input', function(e) {
+            const searchTerm = e.target.value.toLowerCase();
+            const repoCards = document.querySelectorAll('.repo-card');
+            
+            repoCards.forEach(card => {
+                const repoName = card.querySelector('.repo-name').textContent.toLowerCase();
+                const repoNamespace = card.querySelector('.repo-namespace')?.textContent.toLowerCase() || '';
+                const repoDescription = card.querySelector('.repo-description')?.textContent.toLowerCase() || '';
+                
+                const matchesSearch = repoName.includes(searchTerm) || 
+                                   repoNamespace.includes(searchTerm) || 
+                                   repoDescription.includes(searchTerm);
+                card.style.display = matchesSearch ? 'block' : 'none';
+            });
+        });
+
+        // Фильтрация по видимости
+        document.getElementById('visibilityFilter').addEventListener('change', function(e) {
+            applyFilters();
+        });
+
+        // Фильтрация по уровню доступа
+        document.getElementById('accessLevelFilter').addEventListener('change', function(e) {
+            applyFilters();
+        });
+
+        function applyFilters() {
+            const visibility = document.getElementById('visibilityFilter').value;
+            const accessLevel = document.getElementById('accessLevelFilter').value;
+            const repoCards = document.querySelectorAll('.repo-card');
+            
+            repoCards.forEach(card => {
+                const repoVisibility = card.getAttribute('data-visibility');
+                const repoAccess = card.getAttribute('data-access');
+                
+                const visibilityMatch = visibility === 'all' || visibility === repoVisibility;
+                let accessMatch = true;
+                
+                if (accessLevel !== 'all') {
+                    if (accessLevel === 'owner' && repoAccess < 50) accessMatch = false;
+                    else if (accessLevel === 'maintainer' && repoAccess < 40) accessMatch = false;
+                    else if (accessLevel === 'developer' && repoAccess < 30) accessMatch = false;
+                }
+                
+                card.style.display = visibilityMatch && accessMatch ? 'block' : 'none';
+            });
+        }
+
+        // Обработчик форм
+        document.addEventListener('submit', function(e) {
+            if (e.target.classList.contains('pipeline-form') || e.target.classList.contains('auto-track-form')) {
+                e.preventDefault();
+                
+                const resultDiv = document.getElementById('result');
+                resultDiv.innerHTML = '<div class="loading">⏳ Обработка запроса...</div>';
+                
+                const button = e.target.querySelector('button[type="submit"]');
+                const originalText = button.innerHTML;
+                button.innerHTML = '⏳ Обработка...';
+                button.disabled = true;
+                
+                // Восстанавливаем кнопку через 3 секунды
+                setTimeout(() => {
+                    button.innerHTML = originalText;
+                    button.disabled = false;
+                }, 3000);
+                
+                htmx.trigger(e.target, 'submit');
+            }
+        });
+
+        // Автоматическое применение фильтров при загрузке
+        document.addEventListener('DOMContentLoaded', function() {
+            applyFilters();
+        });
+
+        // Функция обновления репозиториев
+        function refreshRepositories(platform) {
+            const button = event.target;
+            const originalText = button.innerHTML;
+            
+            button.innerHTML = '⏳ Обновление...';
+            button.disabled = true;
+            
+            fetch('/refresh-repositories', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `platform=${platform}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    // Показываем уведомление и перезагружаем страницу
+                    alert(data.message);
+                    window.location.reload();
+                } else {
+                    alert('Ошибка: ' + data.message);
+                    button.innerHTML = originalText;
+                    button.disabled = false;
+                }
+            })
+            .catch(error => {
+                alert('Ошибка сети: ' + error);
+                button.innerHTML = originalText;
+                button.disabled = false;
+            });
+        }
+
+    // Обработчик ответов от track-repository - обновляем страницу при успехе
+    document.body.addEventListener('htmx:afterOnLoad', function(evt) {
+        const response = JSON.parse(evt.detail.xhr.responseText);
+        
+        if (evt.detail.xhr.responseURL.includes('track-repository')) {
+            if (response.status === 'success' && response.tracked) {
+                // Показываем уведомление и обновляем страницу через 2 секунды
+                const resultDiv = document.getElementById('result');
+                resultDiv.innerHTML = `
+                    <div class="success">
+                        <h4>✅ ${response.message}</h4>
+                        <p>Страница будет обновлена через 2 секунды...</p>
+                    </div>
+                `;
+                
+                setTimeout(() => {
+                    window.location.reload();
+                }, 2000);
+            }
+            else if (response.status === 'info' && response.tracked) {
+                // Репозиторий уже отслеживается
+                const resultDiv = document.getElementById('result');
+                resultDiv.innerHTML = `
+                    <div class="info">
+                        <h4>ℹ️ ${response.message}</h4>
+                    </div>
+                `;
+            }
+            else if (response.status === 'warning' && !response.write_access) {
+                // Показываем инструкцию для предоставления прав
+                const resultDiv = document.getElementById('result');
+                resultDiv.innerHTML = `
+                    <div class="warning">
+                        <h4>⚠️ Требуются дополнительные права</h4>
+                        <p>${response.message}</p>
+                        <div class="access-instructions">
+                            <p><strong>Как предоставить права:</strong></p>
+                            <ol>
+                                <li>Перейдите в настройки репозитория</li>
+                                <li>Добавьте приложение как collaborator с write access</li>
+                                <li>Или предоставьте права через организацию</li>
+                            </ol>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+        
+        // Обработчик для ручного обновления пайплайна
+        if (evt.detail.xhr.responseURL.includes('update-pipeline')) {
+            if (response.status === 'success' && response.updated) {
+                const resultDiv = document.getElementById('result');
+                resultDiv.innerHTML = `
+                    <div class="success">
+                        <h4>✅ ${response.message}</h4>
+                    </div>
+                `;
+            }
+        }
+    });
+    </script>
+</body>
+</html>
